@@ -6,6 +6,16 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/MkSavin/squish/compare/v0.1.0...v0.2.0) - 2026-12-08
+
+### Added
+
+- [**breaking**] recycle originals by default and add context menus
+
+### Other
+
+- Merge remote-tracking branch 'origin/main'
+
 ### Added
 
 - Every output is read back and measured against its source: same length, and
