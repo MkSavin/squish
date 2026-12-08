@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 
 use crate::cli::{Backend, Codec, Plan, RateControl};
 use crate::probe::Source;
@@ -31,7 +31,9 @@ pub fn preflight() -> Result<()> {
             Ok(s) if s.success() => {}
             Ok(s) => bail!("`{tool} -version` exited with {s}; the {tool} in PATH looks broken"),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                bail!("{tool} was not found in PATH; install ffmpeg and add its bin directory to PATH")
+                bail!(
+                    "{tool} was not found in PATH; install ffmpeg and add its bin directory to PATH"
+                )
             }
             Err(e) => return Err(e).with_context(|| format!("failed to run {tool}")),
         }
@@ -283,14 +285,16 @@ pub fn run_watched(args: &[OsString], mut on_tick: impl FnMut(Tick)) -> Result<C
     let child = Arc::new(Mutex::new(child));
     let watchdog = {
         let child = Arc::clone(&child);
-        std::thread::spawn(move || loop {
-            if shutdown::requested() {
-                let _ = child.lock().expect("ffmpeg handle").kill();
-                return;
-            }
-            match child.lock().expect("ffmpeg handle").try_wait() {
-                Ok(Some(_)) | Err(_) => return,
-                Ok(None) => std::thread::sleep(WATCHDOG_POLL),
+        std::thread::spawn(move || {
+            loop {
+                if shutdown::requested() {
+                    let _ = child.lock().expect("ffmpeg handle").kill();
+                    return;
+                }
+                match child.lock().expect("ffmpeg handle").try_wait() {
+                    Ok(Some(_)) | Err(_) => return,
+                    Ok(None) => std::thread::sleep(WATCHDOG_POLL),
+                }
             }
         })
     };

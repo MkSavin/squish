@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use glob::{glob_with, MatchOptions};
+use glob::{MatchOptions, glob_with};
 
 pub const OUTPUT_MARKER: &str = "squish";
 pub const OUTPUT_EXTENSION: &str = "mp4";
@@ -127,9 +127,12 @@ pub fn common_base(inputs: &[PathBuf]) -> Option<PathBuf> {
 
 fn is_video(path: &Path) -> bool {
     path.extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase)
-        .is_some_and(|ext| VIDEO_EXTENSIONS.contains(&ext.as_str()))
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            VIDEO_EXTENSIONS
+                .iter()
+                .any(|candidate| extension.eq_ignore_ascii_case(candidate))
+        })
 }
 
 /// `clip.mov` next to `out_dir` becomes `clip.squish.mp4`. Under `--out-dir`,

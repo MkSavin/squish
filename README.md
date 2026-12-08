@@ -3,7 +3,7 @@
 # squish
 
 **Batch video re-encoder on top of ffmpeg.**
-One command, whole folder, originals untouched.
+One command, whole folder, originals recycled only after success.
 
 [![ci](https://github.com/MkSavin/squish/actions/workflows/ci.yml/badge.svg)](https://github.com/MkSavin/squish/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/MkSavin/squish?sort=semver)](https://github.com/MkSavin/squish/releases/latest)
@@ -41,7 +41,7 @@ cleaning up after a failure, and adding up what you saved.
 - **Hardware by default** — NVENC on Windows and Linux, VideoToolbox on macOS,
   `--cpu` for libx264/libx265/libsvtav1.
 - **Constant quality, not constant bitrate** — a static shot and a fast pan
-  should not get the same bitrate. `-q 24` by default, `-b 8M` when you insist.
+  should not get the same bitrate. `-Q 24` by default, `-b 8M` when you insist.
 - **Profiles, chosen for you** — squish reads the file and picks `phone`,
   `screencast` or `web`; name one yourself with `-p archive` when you disagree.
 - **One status list, docker-pull style** — one line per file: `pending`, a live
@@ -59,10 +59,10 @@ cleaning up after a failure, and adding up what you saved.
   folder structure on the other side.
 - **Dates survive** — the output keeps its source's timestamp, so a re-encoded
   library sorts the way it did before.
-- **Never touches the source** — output is `<name>.squish.mp4` next to it, a
-  half-written file is deleted when ffmpeg fails, and one bad file does not stop
-  the queue. `--trash-originals` is the one exception, and it only moves sources
-  that produced a *verified* file in this very run, to the trash rather than nowhere.
+- **Source cleanup is safe by default** — output is `<name>.squish.mp4` next to
+  the source. After a *verified* result is written, the source goes to the trash,
+  not nowhere; `-k` / `--keep-originals` leaves it in place. A half-written file
+  is deleted when ffmpeg fails, and one bad file does not stop the queue.
 - **Ctrl+C means stop** — squish kills the ffmpeg processes it started instead of
   leaving them running with nobody watching, and removes their half-written files.
 - **Correct containers** — `hvc1` / `av01` tags, `+faststart`, so QuickTime and
@@ -114,6 +114,65 @@ specific NVENC API version, and a driver older than that build fails with
 `Driver does not support the required nvenc API version` — update the driver, or
 use `--cpu`.
 
+## Context menu
+
+Release archives include a `context-menu/` directory with per-user installers;
+no administrator rights or third-party shell extensions are needed. These menu
+items run the normal CLI, so successfully encoded sources go to the trash by
+default. Use `-k` when invoking squish yourself to keep them.
+
+### Windows
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\context-menu\install.ps1
+# If squish.exe is not on PATH:
+powershell -ExecutionPolicy Bypass -File .\context-menu\install.ps1 -ExePath C:\tools\squish.exe
+# Remove the menu item:
+powershell -ExecutionPolicy Bypass -File .\context-menu\install.ps1 -Uninstall
+```
+
+Right-click one video and choose **Squish video**. On Windows 11 the legacy verb
+may be under **Show more options**. The installer writes
+`HKCU\Software\Classes\SystemFileAssociations\video\shell\Squish`, the
+[perceived-type registration documented by Microsoft](https://learn.microsoft.com/en-us/windows/win32/shell/app-registration).
+
+### macOS
+
+```bash
+bash ./context-menu/install.sh
+# Remove it:
+bash ./context-menu/install.sh --uninstall
+```
+
+Select movies in Finder and choose **Quick Actions > Squish video**. If it is
+hidden, enable it under **System Settings > General > Login Items & Extensions >
+Finder**. The installer copies an Automator Quick Action into
+`~/Library/Services/Squish.workflow` and finds squish in Cargo's or Homebrew's
+standard binary directories.
+
+The equivalent manual method is Automator > **Quick Action**, receiving **movie
+files** in **Finder**, with **Run Shell Script**, **Pass input: as arguments**,
+and `squish -- "$@"`. See
+[Apple's Quick Action guide](https://support.apple.com/guide/automator/use-quick-action-workflows-aut73234890a/mac).
+
+### Linux
+
+```bash
+bash ./context-menu/install.sh
+# Remove all entries:
+bash ./context-menu/install.sh --uninstall
+```
+
+The same installer covers GNOME Files/Nautilus and Nemo (**Scripts > Squish**),
+plus KDE Dolphin 5/6 (**Actions > Squish video**). Multiple selected files are
+passed in one invocation. Restart the file manager if the entry does not appear;
+Dolphin may also require enabling it in **Configure Dolphin > Context Menu**.
+The native mechanisms are
+[Nautilus scripts](https://wiki.archlinux.org/title/GNOME/Files) in
+`~/.local/share/nautilus/scripts` and
+[Dolphin service menus](https://wiki.archlinux.org/title/Dolphin) in
+`~/.local/share/kio/servicemenus`.
+
 ## Usage
 
 ```
@@ -159,7 +218,7 @@ squish --dry-run *.mkv
 Feed the results to another tool:
 
 ```bash
-squish --quiet *.mov | xargs -I{} rclone copy {} remote:backup
+squish -q -k *.mov | xargs -I{} rclone copy {} remote:backup
 ```
 
 ### Profiles
@@ -180,14 +239,14 @@ squish --quiet *.mov | xargs -I{} rclone copy {} remote:backup
 | `archive` | hevc | 10-bit | 18 | p7 | keep the detail, size second |
 | `smallest` | av1 | 8-bit | 34 | p6 | smallest file, slowest encode |
 
-A profile only fills in what you left out, so `-p archive -q 30` keeps hevc,
+A profile only fills in what you left out, so `-p archive -Q 30` keeps hevc,
 10-bit and p7 but encodes at CQ 30.
 
 ### Options
 
 | Option | Meaning |
 | --- | --- |
-| `-q, --quality <N>` | constant quality 0-51, lower is better [default: 24] |
+| `-Q, --quality <N>` | constant quality 0-51, lower is better [default: 24] |
 | `-b, --bitrate <RATE>` | VBR with this target instead, e.g. `8M`, `4500k` |
 | `-c, --codec <CODEC>` | `h264`, `hevc`, `av1` |
 | `-p, --profile <NAME>` | one of the profiles above |
@@ -198,9 +257,9 @@ A profile only fills in what you left out, so `-p archive -q 30` keeps hevc,
 | `--ten-bit` | keep 10-bit depth when the source has it |
 | `--cpu` | libx264/libx265/libsvtav1 with CRF instead of the GPU |
 | `--preset <P>` | `p1` (fastest) to `p7` (slowest) [default: p5] |
-| `--trash-originals` | move every source re-encoded in this run to the trash |
+| `-k, --keep-originals` | keep sources instead of moving successful ones to the trash |
 | `--raw` | let ffmpeg write to the terminal itself; implies `-j 1` |
-| `--quiet` | print nothing but the path of every file written |
+| `-q, --quiet` | print nothing but the path of every file written |
 | `--force` | overwrite existing outputs, and encode files that are already small |
 | `--no-verify` | do not read the outputs back to check them |
 | `--dry-run` | print the ffmpeg commands and stop |
@@ -229,8 +288,9 @@ A profile only fills in what you left out, so `-p archive -q 30` keeps hevc,
   target, re-encoding only loses quality. `--force` does it anyway.
 - **Outputs inherit the source's timestamp**, so a re-encoded library keeps its
   order. `--keep-metadata` is about the tags *inside* the file, and stays opt-in.
-- **`--trash-originals` skips anything that failed, was skipped, or was
-  interrupted.** A file only goes to the trash once a verified output exists for it.
+- **Originals go to the trash by default.** Anything that failed, was skipped, or
+  was interrupted stays in place. A file only goes to the trash once a verified
+  output exists for it. `-k` / `--keep-originals` disables cleanup for the run.
 
 ## Releasing
 
@@ -264,7 +324,8 @@ cargo build --release
 a truncated source, recursion into `--out-dir`, a broken file, `--dry-run` and
 `--quiet`. Without ffmpeg those tests print a line and skip themselves; CI
 installs it on Windows, Linux and macOS, which is where the VideoToolbox path
-gets exercised.
+gets exercised. `tests/context_menu.rs` checks installer syntax and, on Linux
+and macOS, installs and removes entries under a temporary home directory.
 
 ## License
 

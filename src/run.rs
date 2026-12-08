@@ -4,11 +4,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::time::{Duration, Instant};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 
 use crate::cli::Config;
 use crate::progress::{self, Display, Row, Status, Tick};
-use crate::report::{change, human_size, Outcome, Report};
+use crate::report::{Outcome, Report, change, human_size};
 use crate::{expand, ffmpeg, probe, shutdown};
 
 const REDRAW_EVERY: Duration = Duration::from_millis(100);
@@ -53,15 +53,17 @@ pub fn encode_all(inputs: &[PathBuf], config: &Config) -> Report {
         for _ in 0..config.jobs.min(inputs.len().max(1)) {
             let tx = tx.clone();
             let next = &next;
-            scope.spawn(move || loop {
-                if shutdown::requested() {
-                    return;
+            scope.spawn(move || {
+                loop {
+                    if shutdown::requested() {
+                        return;
+                    }
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(input) = inputs.get(index) else {
+                        return;
+                    };
+                    work(index, input, config, &tx);
                 }
-                let index = next.fetch_add(1, Ordering::Relaxed);
-                let Some(input) = inputs.get(index) else {
-                    return;
-                };
-                work(index, input, config, &tx);
             });
         }
         drop(tx);

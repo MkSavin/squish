@@ -147,11 +147,14 @@ fn clock(micros: u64) -> String {
 }
 
 fn truncate(text: &str, width: usize) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= width {
+    if text.char_indices().nth(width).is_none() {
         return text.to_owned();
     }
-    chars[..width.saturating_sub(1)].iter().collect::<String>() + "~"
+    let cut = text
+        .char_indices()
+        .nth(width.saturating_sub(1))
+        .map_or(text.len(), |(index, _)| index);
+    format!("{}~", &text[..cut])
 }
 
 /// The whole file list. When it does not fit, done and pending share the space
